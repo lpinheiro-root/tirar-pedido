@@ -4,7 +4,7 @@ import { Fragment, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui/Card';
 import { ASSUNTO_PADRAO, EMAIL_COBRANCA, TEXTO_PADRAO, listaEmails, montarHtml, preencher, type TituloCobranca } from '@/lib/cobranca/modelo';
-import { enviarCobrancas, salvarEmailCliente, type ResultadoEnvio } from './actions';
+import { enviarCobrancas, salvarEmailCliente, salvarModelo, type ResultadoEnvio } from './actions';
 
 export interface TituloLinha extends TituloCobranca {
   carteira: string;
@@ -20,6 +20,13 @@ export interface ClienteCobranca {
   emailOrgm: string;
   emailSistema: string | null;
   titulos: TituloLinha[];
+}
+
+export interface Modelo {
+  assunto: string;
+  texto: string;
+  atualizadoPor: string | null;
+  atualizadoEm: string | null;
 }
 
 export interface Envio {
@@ -41,8 +48,10 @@ const dataHora = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 const diasDesde = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
 
-export function PainelCobranca({ clientes, envios }: { clientes: ClienteCobranca[]; envios: Envio[] }) {
+export function PainelCobranca({ clientes, envios, modelo }: { clientes: ClienteCobranca[]; envios: Envio[]; modelo: Modelo }) {
   const router = useRouter();
+  const [assunto, setAssunto] = useState(modelo.assunto);
+  const [texto, setTexto] = useState(modelo.texto);
   const [busca, setBusca] = useState('');
   const [diasMin, setDiasMin] = useState(1);
   const [ocultarRecentes, setOcultarRecentes] = useState(false);
@@ -129,6 +138,16 @@ export function PainelCobranca({ clientes, envios }: { clientes: ClienteCobranca
         <Kpi rotulo="Sem e-mail" valor={String(lista.filter((l) => !listaEmails(emailDe(l.c)).length).length)} />
         <Kpi rotulo="Cobrados nos últimos 7 dias" valor={String(lista.filter((l) => { const u = ultimoEnvio.get(l.c.cod); return u && diasDesde(u.enviado_em) < 7; }).length)} />
       </div>
+
+      <CardModelo
+        modelo={modelo}
+        assunto={assunto}
+        texto={texto}
+        setAssunto={setAssunto}
+        setTexto={setTexto}
+        exemplo={lista[0]?.c ?? null}
+        titulosExemplo={lista[0] ? titulosDe(lista[0].c) : []}
+      />
 
       <Card className="p-4">
         <div className="flex flex-wrap items-end gap-3">
@@ -341,6 +360,8 @@ export function PainelCobranca({ clientes, envios }: { clientes: ClienteCobranca
       {janela && (
         <JanelaEnvio
           selecionados={selecionados.map((l) => ({ c: l.c, email: emailDe(l.c), titulos: enviaveisDe(l.c) }))}
+          assuntoInicial={assunto}
+          textoInicial={texto}
           onFechar={(enviou) => {
             setJanela(false);
             if (enviou) {
@@ -351,6 +372,100 @@ export function PainelCobranca({ clientes, envios }: { clientes: ClienteCobranca
         />
       )}
     </div>
+  );
+}
+
+function CardModelo({
+  modelo,
+  assunto,
+  texto,
+  setAssunto,
+  setTexto,
+  exemplo,
+  titulosExemplo,
+}: {
+  modelo: Modelo;
+  assunto: string;
+  texto: string;
+  setAssunto: (v: string) => void;
+  setTexto: (v: string) => void;
+  exemplo: ClienteCobranca | null;
+  titulosExemplo: TituloCobranca[];
+}) {
+  const [aberto, setAberto] = useState(true);
+  const [verPrevia, setVerPrevia] = useState(false);
+  const [pending, startTransition] = useTransition();
+  const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [salvo, setSalvo] = useState({ assunto: modelo.assunto, texto: modelo.texto, por: modelo.atualizadoPor, em: modelo.atualizadoEm });
+  const mudou = assunto !== salvo.assunto || texto !== salvo.texto;
+
+  function salvar() {
+    setMsg(null);
+    startTransition(async () => {
+      const r = await salvarModelo(assunto, texto);
+      if (r.erro) setMsg({ ok: false, texto: r.erro });
+      else {
+        setSalvo({ assunto: assunto.trim(), texto: texto.trim(), por: 'você', em: r.em ?? null });
+        setMsg({ ok: true, texto: 'Texto salvo. Vale para todos da cobrança.' });
+      }
+    });
+  }
+
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => setAberto(!aberto)} className="text-body font-semibold text-on-surface">
+          <span className="mr-1 text-primary">{aberto ? '▾' : '▸'}</span>O que vai escrito no e-mail
+        </button>
+        <span className="text-label text-on-surface-variant">
+          {salvo.em ? `Último ajuste: ${dataHora(salvo.em)}${salvo.por ? ` por ${salvo.por}` : ''}` : 'Texto padrão do sistema'}
+        </span>
+      </div>
+      {aberto && (
+        <div className="mt-3 space-y-3">
+          <p className="text-body-sm text-on-surface-variant">
+            Este é o texto que cada cliente recebe. Onde estiver <code>{'{cliente}'}</code> entra o nome do cliente. A tabela com os títulos
+            vencidos (documento, empresa, emissão, vencimento, dias e valor), o total e a assinatura &quot;Departamento de Cobrança&quot; entram
+            sozinhos depois do texto. Pode mudar e salvar: fica como padrão para todo mundo da cobrança.
+          </p>
+          <label className="block text-label text-on-surface-variant">
+            Assunto
+            <input value={assunto} onChange={(e) => setAssunto(e.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-body-sm text-on-surface" />
+          </label>
+          <label className="block text-label text-on-surface-variant">
+            Texto
+            <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={9} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-body-sm text-on-surface" />
+          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" disabled={pending || !mudou} onClick={salvar} className="rounded-lg bg-primary px-4 py-2 text-body-sm font-semibold text-white disabled:opacity-40">
+              {pending ? 'Salvando…' : 'Salvar texto'}
+            </button>
+            {mudou && (
+              <button type="button" onClick={() => { setAssunto(salvo.assunto); setTexto(salvo.texto); }} className="text-body-sm text-on-surface-variant underline">
+                Desfazer mudanças
+              </button>
+            )}
+            <button type="button" onClick={() => { setAssunto(ASSUNTO_PADRAO); setTexto(TEXTO_PADRAO); }} className="text-body-sm text-on-surface-variant underline">
+              Voltar ao texto padrão do sistema
+            </button>
+            {exemplo && (
+              <button type="button" onClick={() => setVerPrevia(!verPrevia)} className="text-body-sm text-primary underline">
+                {verPrevia ? 'Esconder prévia' : 'Ver como o cliente recebe'}
+              </button>
+            )}
+            {msg && <span className={`text-body-sm ${msg.ok ? 'text-green-700' : 'text-red-700'}`}>{msg.texto}</span>}
+          </div>
+          {verPrevia && exemplo && (
+            <div className="rounded-md border border-slate-200 bg-white p-4">
+              <p className="mb-2 text-label text-on-surface-variant">
+                Exemplo com o cliente {exemplo.fantasia || exemplo.nome} · <strong>Assunto:</strong> {preencher(assunto, exemplo.nome)}
+              </p>
+              <div dangerouslySetInnerHTML={{ __html: montarHtml(texto, exemplo.nome, titulosExemplo) }} />
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -406,13 +521,17 @@ function TabelaEnvios({ envios, comCliente = false }: { envios: Envio[]; comClie
 
 function JanelaEnvio({
   selecionados,
+  assuntoInicial,
+  textoInicial,
   onFechar,
 }: {
   selecionados: { c: ClienteCobranca; email: string; titulos: TituloLinha[] }[];
+  assuntoInicial: string;
+  textoInicial: string;
   onFechar: (enviou: boolean) => void;
 }) {
-  const [assunto, setAssunto] = useState(ASSUNTO_PADRAO);
-  const [texto, setTexto] = useState(TEXTO_PADRAO);
+  const [assunto, setAssunto] = useState(assuntoInicial);
+  const [texto, setTexto] = useState(textoInicial);
   const [pending, startTransition] = useTransition();
   const [erro, setErro] = useState<string | null>(null);
   const [resultados, setResultados] = useState<ResultadoEnvio[] | null>(null);
@@ -470,7 +589,7 @@ function JanelaEnvio({
               <input value={assunto} onChange={(e) => setAssunto(e.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-body-sm text-on-surface" />
             </label>
             <label className="mt-3 block text-label text-on-surface-variant">
-              Texto (a tabela dos títulos e a assinatura entram sozinhas no fim)
+              Texto (só para este envio; para mudar o padrão use o quadro &quot;O que vai escrito no e-mail&quot;)
               <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={8} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-body-sm text-on-surface" />
             </label>
 

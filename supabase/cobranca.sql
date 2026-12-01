@@ -29,3 +29,20 @@ create index if not exists cobranca_envios_cliente on public.cobranca_envios (cl
 
 alter table public.cobranca_emails enable row level security;
 alter table public.cobranca_envios enable row level security;
+
+-- O Supabase novo não dá permissão automática nas tabelas criadas pelo SQL: libera para o sistema (service_role).
+grant select, insert, update, delete on public.cobranca_emails, public.cobranca_envios to service_role;
+grant usage, select on sequence public.cobranca_envios_id_seq to service_role;
+notify pgrst, 'reload schema';
+
+-- Texto padrão do e-mail de cobrança (uma linha só, editada na tela).
+create table if not exists public.cobranca_modelo (
+  id int primary key default 1 check (id = 1),
+  assunto text not null,
+  texto text not null,
+  atualizado_por text,
+  atualizado_em timestamptz not null default now()
+);
+alter table public.cobranca_modelo enable row level security;
+grant select, insert, update, delete on public.cobranca_modelo to service_role;
+notify pgrst, 'reload schema';

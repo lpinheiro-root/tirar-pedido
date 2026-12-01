@@ -3,6 +3,7 @@ import { PageHeading } from '@/components/layout/Header';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { buscarVencidos } from '@/lib/inadimplencia/dados';
 import { buscarEmailsOrgm, emailConfigurado } from '@/lib/cobranca/servidor';
+import { ASSUNTO_PADRAO, TEXTO_PADRAO } from '@/lib/cobranca/modelo';
 import { PainelCobranca, type ClienteCobranca, type Envio } from './PainelCobranca';
 
 export const dynamic = 'force-dynamic';
@@ -49,10 +50,17 @@ export default async function CobrancaPage() {
   }
 
   const db = createServiceRoleClient();
-  const [emR, envR] = await Promise.all([
+  const [emR, envR, modR] = await Promise.all([
     db.from('cobranca_emails').select('cliente_cod,emails'),
     db.from('cobranca_envios').select('id,cliente_cod,cliente,emails,qtd,total,ok,erro,enviado_por,enviado_em').order('enviado_em', { ascending: false }).limit(1000),
+    db.from('cobranca_modelo').select('assunto,texto,atualizado_por,atualizado_em').eq('id', 1).maybeSingle(),
   ]);
+  const modelo = {
+    assunto: modR.data?.assunto ?? ASSUNTO_PADRAO,
+    texto: modR.data?.texto ?? TEXTO_PADRAO,
+    atualizadoPor: (modR.data?.atualizado_por as string | null) ?? null,
+    atualizadoEm: (modR.data?.atualizado_em as string | null) ?? null,
+  };
   if (emR.error || envR.error) falta = 'Falta rodar o supabase/cobranca.sql no Supabase.';
   const trocados = new Map((emR.data ?? []).map((e) => [e.cliente_cod as string, e.emails as string]));
   for (const c of clientes) c.emailSistema = trocados.get(c.cod) ?? null;
@@ -73,7 +81,7 @@ export default async function CobrancaPage() {
       {erro ? (
         <p className="rounded-md border border-amber-200 bg-amber-50 p-4 text-body-sm text-amber-900">{erro}</p>
       ) : (
-        <PainelCobranca clientes={clientes} envios={envios} />
+        <PainelCobranca clientes={clientes} envios={envios} modelo={modelo} />
       )}
     </div>
   );

@@ -26,6 +26,19 @@ export async function salvarEmailCliente(clienteCod: string, emails: string): Pr
   return { emails: lista.join('; ') };
 }
 
+/** Salva o texto padrão do e-mail de cobrança (o que aparece na tela e na janela de envio). */
+export async function salvarModelo(assunto: string, texto: string): Promise<{ erro?: string; em?: string }> {
+  const { representante } = await requireCobranca();
+  if (!assunto.trim() || !texto.trim()) return { erro: 'Preencha o assunto e o texto.' };
+  const em = new Date().toISOString();
+  const { error } = await createServiceRoleClient()
+    .from('cobranca_modelo')
+    .upsert({ id: 1, assunto: assunto.trim(), texto: texto.trim(), atualizado_por: representante.nome, atualizado_em: em });
+  if (error) return { erro: /cobranca_/.test(error.message) ? 'Falta rodar o supabase/cobranca.sql no Supabase.' : error.message };
+  revalidatePath('/admin/cobranca');
+  return { em };
+}
+
 export interface PedidoEnvio {
   clienteCod: string;
   cliente: string;
