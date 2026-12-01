@@ -68,6 +68,8 @@ export const RUBRICAS: Rubrica[] = [
   { cod: '073', nome: 'Caixa - pequenas despesas', parametro: 0.001 },
   { cod: '074', nome: 'Acerto financeiro - capital de giro fábrica', parametro: 0 },
   { cod: '075', nome: 'Despesas de obras CD', parametro: 0 },
+  // não existe na planilha do controle: compra de produto pronto de terceiros (leite Italac/GOIASMINAS, desde jul/2026)
+  { cod: '076', nome: 'Compra de mercadoria para revenda', parametro: 0 },
 ];
 
 export const NOME_RUBRICA = new Map(RUBRICAS.map((r) => [r.cod, r.nome]));
@@ -124,6 +126,9 @@ const PADRAO: Record<string, string[]> = {
   '071': ['09.065', '4.1.1.02.028'],
   '072': ['09.044', '5.2.1.01.001'],
   '073': ['01.115'],
+  // Produto acabado comprado pronto é revenda (o grupo fabrica o próprio PA). Serviços que caem na 1.1.4.03.001 por
+  // item de NF com parâmetro errado (1.1.2.10.001) são reclassificados pagamento a pagamento na tela.
+  '076': ['1.1.4.06.001', '04.084', '1.1.4.03.001', '1.1.4.05.001'],
 };
 
 export const DEPARA_PADRAO: Record<string, string> = Object.fromEntries(
