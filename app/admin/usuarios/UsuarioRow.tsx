@@ -24,6 +24,7 @@ export function UsuarioRow({ usuario, ehVoce }: { usuario: Representante; ehVoce
     fidcCarteira: Boolean(usuario.acesso_fidc_carteira),
     inadimplencia: Boolean(usuario.acesso_inadimplencia),
     relatorioGerencial: Boolean(usuario.acesso_relatorio_gerencial),
+    cobranca: Boolean(usuario.acesso_cobranca),
     naoAntecipados: Boolean(usuario.acesso_clientes_nao_antecipados),
   };
 
@@ -77,6 +78,7 @@ export function UsuarioRow({ usuario, ehVoce }: { usuario: Representante; ehVoce
                   ['fidc_carteira', 'Carteira FIDC', acesso.fidcCarteira],
                   ['inadimplencia', 'Inadimplência', acesso.inadimplencia],
                   ['relatorio_gerencial', 'Relatório Gerencial', acesso.relatorioGerencial],
+                  ['cobranca', 'Cobrança', acesso.cobranca],
                   ['clientes_nao_antecipados', 'Clientes não antecipados', acesso.naoAntecipados],
                 ] as const
               ).map(([tela, rotulo, marcado]) => (

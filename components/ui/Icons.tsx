@@ -191,6 +191,13 @@ export const IconBank = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+export const IconMail = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="M3 7l9 6 9-6" />
+  </svg>
+);
+
 export const IconPresentation = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <path d="M3 4h18M4 4v11h16V4" />

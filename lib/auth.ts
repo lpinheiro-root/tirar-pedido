@@ -63,6 +63,7 @@ export function acessos(r: Representante) {
     fidcCarteira: Boolean(r.super_admin) || Boolean(r.acesso_fidc_carteira),
     inadimplencia: Boolean(r.super_admin) || Boolean(r.acesso_inadimplencia),
     relatorioGerencial: Boolean(r.super_admin) || Boolean(r.acesso_relatorio_gerencial),
+    cobranca: Boolean(r.super_admin) || Boolean(r.acesso_cobranca),
     naoAntecipados: Boolean(r.super_admin) || Boolean(r.acesso_clientes_nao_antecipados),
   };
 }
@@ -80,6 +81,7 @@ export function telaInicial(r: Representante) {
   if (a.fidcCarteira) return '/admin/fidc-carteira';
   if (a.inadimplencia) return '/admin/inadimplencia';
   if (a.relatorioGerencial) return '/admin/relatorio-gerencial';
+  if (a.cobranca) return '/admin/cobranca';
   return a.naoAntecipados ? '/admin/clientes-nao-antecipados' : '/admin/conta';
 }
 
@@ -94,6 +96,13 @@ export async function requireNaoAntecipados() {
 export async function requireRelatorioGerencial() {
   const sessao = await requireRepresentante('admin');
   if (!acessos(sessao.representante).relatorioGerencial) redirect(telaInicial(sessao.representante));
+  return sessao;
+}
+
+/** Cobrança (e-mail para clientes com título vencido): super admin ou usuário com acesso liberado. */
+export async function requireCobranca() {
+  const sessao = await requireRepresentante('admin');
+  if (!acessos(sessao.representante).cobranca) redirect(telaInicial(sessao.representante));
   return sessao;
 }
 

@@ -87,6 +87,10 @@ export function NovoUsuarioForm() {
             Relatório Gerencial
           </label>
           <label className="inline-flex cursor-pointer items-center gap-2 text-body-sm text-on-surface">
+            <input type="checkbox" name="acesso_cobranca" className="h-4 w-4 accent-primary" />
+            Cobrança
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-body-sm text-on-surface">
             <input type="checkbox" name="acesso_clientes_nao_antecipados" className="h-4 w-4 accent-primary" />
             Clientes não antecipados
           </label>
