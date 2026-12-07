@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { conciliar, chaveParcela } from './conciliacao';
 import { buscarTodas } from '@/lib/supabasePaginado';
+import { herdarDescricoesParcelas } from './parcelasDescritas';
 
 /** Aceita o client do usuário (RLS) ou o service role (rotina agendada). */
 export type Supabase = SupabaseClient;
@@ -51,6 +52,13 @@ export async function donoDasCompras(supabase: Supabase, criadoPor: string): Pro
  * contra as compras de quem a enviou (ou de todos, se foi o super admin).
  */
 export async function conciliarFatura(supabase: Supabase, faturaId: string): Promise<number> {
+  const conciliados = await conciliarComCompras(supabase, faturaId);
+  // parcelas de compras já descritas em faturas anteriores herdam a descrição
+  await herdarDescricoesParcelas(supabase, faturaId);
+  return conciliados;
+}
+
+async function conciliarComCompras(supabase: Supabase, faturaId: string): Promise<number> {
   const { data: fatura } = await supabase
     .from('cartao_faturas')
     .select('criado_por, arquivo_hash')

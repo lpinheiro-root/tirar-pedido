@@ -20,6 +20,7 @@ import { lerPlanilhaCompras } from '@/lib/cartao/importacao';
 import { lerPlanilhaCartoes } from '@/lib/cartao/classificacoes';
 import { contasML, sincronizarContasML } from '@/lib/cartao/sincronizacaoML';
 import { vincularNotas } from '@/lib/cartao/nfe';
+import { propagarDescricaoParcela } from '@/lib/cartao/parcelasDescritas';
 
 export interface FormResultado {
   erro?: string;
@@ -230,6 +231,8 @@ export async function marcarResolvido(formData: FormData) {
     .from('cartao_lancamentos')
     .update({ status: lanc?.compra_id ? 'conciliado' : 'ignorado', vinculo: 'manual', observacao })
     .eq('id', id);
+  // compra parcelada: a mesma descrição vai para as parcelas seguintes nas outras faturas
+  if (!lanc?.compra_id && observacao) await propagarDescricaoParcela(supabase, id);
   revalidarCartao();
 }
 
