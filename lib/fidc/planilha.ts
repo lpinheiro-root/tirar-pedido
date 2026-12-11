@@ -48,6 +48,8 @@ export interface PlanilhaFidc {
   operacoes: OperacaoLida[];
   faturamentos: FaturamentoLido[];
   avisos: string[];
+  /** Os mesmos avisos, com o dia a que se referem (para mostrar só os dos dias novos). */
+  avisosPorDia: { data: string | null; texto: string }[];
   abasLidas: number;
   abasIgnoradas: string[];
 }
@@ -160,9 +162,9 @@ function dataDoTitulo(linhas: Grade, ate: number): string | null {
 export function lerPlanilhaFidc(abas: { nome: string; grade: Grade }[]): PlanilhaFidc {
   const operacoes: OperacaoLida[] = [];
   const faturamentos: FaturamentoLido[] = [];
-  const avisos: string[] = [];
+  const avisosPorDia: { data: string | null; texto: string }[] = [];
   const abasIgnoradas: string[] = [];
-  const naoReconhecidos = new Set<string>();
+  const naoReconhecidos = new Map<string, string>(); // nome -> último dia em que apareceu
   let abasLidas = 0;
   let ultimaData: string | null = null;
   const distancia = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b));
@@ -185,7 +187,8 @@ export function lerPlanilhaFidc(abas: { nome: string; grade: Grade }[]): Planilh
     let data = pelaAba ?? titulo;
     if (!data) {
       abasIgnoradas.push(aba);
-      avisos.push(`Aba "${aba}": não achei a data da operação (nem no nome da aba, nem no título). Ficou de fora.`);
+      // sem data própria: conta como o dia da aba anterior
+      avisosPorDia.push({ data: ultimaData, texto: `Aba "${aba}": não achei a data da operação (nem no nome da aba, nem no título). Ficou de fora.` });
       continue;
     }
     if (pelaAba && titulo && pelaAba !== titulo) {
@@ -195,7 +198,7 @@ export function lerPlanilhaFidc(abas: { nome: string; grade: Grade }[]): Planilh
       data = ultimaData
         ? candidatas.sort((a, b) => distancia(a, ultimaData!) - distancia(b, ultimaData!))[0]
         : pelaAba;
-      avisos.push(`Aba "${aba}": o nome da aba diz ${br(pelaAba)} e o título diz ${br(titulo)}. Usei ${br(data)}.`);
+      avisosPorDia.push({ data, texto: `Aba "${aba}": o nome da aba diz ${br(pelaAba)} e o título diz ${br(titulo)}. Usei ${br(data)}.` });
     }
     ultimaData = data;
 
@@ -246,7 +249,7 @@ export function lerPlanilhaFidc(abas: { nome: string; grade: Grade }[]): Planilh
         nome_original: nomeCel,
         ...(() => {
           const n = normalizarNome(nomeCel);
-          if (!n.reconhecido) naoReconhecidos.add(nomeCel);
+          if (!n.reconhecido && (naoReconhecidos.get(nomeCel) ?? '') < data) naoReconhecidos.set(nomeCel, data);
           return { fidc: n.fidc, empresa: n.empresa };
         })(),
         valor_operacao: 0,
@@ -289,10 +292,9 @@ export function lerPlanilhaFidc(abas: { nome: string; grade: Grade }[]): Planilh
     }
   }
 
-  if (naoReconhecidos.size) {
-    avisos.push(
-      `FIDC não reconhecida (entrou com o nome como está na planilha): ${[...naoReconhecidos].slice(0, 15).join(', ')}${naoReconhecidos.size > 15 ? '…' : ''}`
-    );
+  for (const [nome, data] of naoReconhecidos) {
+    avisosPorDia.push({ data, texto: `FIDC não reconhecida em ${br(data)} (entrou com o nome como está na planilha): ${nome}` });
   }
-  return { operacoes, faturamentos, avisos, abasLidas, abasIgnoradas };
+  const avisos = avisosPorDia.map((a) => a.texto);
+  return { operacoes, faturamentos, avisos, avisosPorDia, abasLidas, abasIgnoradas };
 }

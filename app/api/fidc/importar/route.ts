@@ -35,7 +35,23 @@ export async function POST(request: Request) {
   }
 
   const db = createServiceRoleClient();
+
+  // Último dia que já estava no sistema antes desta importação. Se a planilha vier com
+  // os dias antigos junto, eles são regravados em silêncio: só aparecem avisos dos dias
+  // novos (e do último dia da planilha, que é o que está sendo importado agora).
+  const { data: ultimoAntes } = await db.from('fidc_operacoes').select('data').order('data', { ascending: false }).limit(1);
+  const jaTinhaAte: string | null = ultimoAntes?.[0]?.data ?? null;
+
   const dias = Array.from(new Set(lida.operacoes.map((o) => o.data).concat(lida.faturamentos.map((f) => f.data_operacao)))).sort();
+  const ultimoDaPlanilha = dias[dias.length - 1];
+  const avisos = Array.from(
+    new Set(
+      lida.avisosPorDia
+        .filter((a) => !jaTinhaAte || (a.data != null && (a.data > jaTinhaAte || a.data === ultimoDaPlanilha)))
+        .map((a) => a.texto)
+    )
+  );
+  const novos = jaTinhaAte ? dias.filter((d) => d > jaTinhaAte).length : dias.length;
 
   const { data: imp, error: erroImp } = await db
     .from('fidc_importacoes')
@@ -47,7 +63,7 @@ export async function POST(request: Request) {
       operacoes: lida.operacoes.length,
       primeira_data: dias[0],
       ultima_data: dias[dias.length - 1],
-      avisos: lida.avisos,
+      avisos,
     })
     .select('id')
     .single();
@@ -90,7 +106,7 @@ export async function POST(request: Request) {
     faturamentos: lida.faturamentos.length,
     primeira: dias[0],
     ultima: dias[dias.length - 1],
-    avisos: lida.avisos,
-    abasIgnoradas: lida.abasIgnoradas,
+    avisos,
+    novos,
   });
 }

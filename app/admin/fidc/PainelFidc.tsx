@@ -45,7 +45,8 @@ interface RespostaImportacao {
   primeira: string;
   ultima: string;
   avisos: string[];
-  abasIgnoradas: string[];
+  /** dias que ainda não estavam no sistema */
+  novos: number;
 }
 
 type Periodo = 'mes' | 'mes_passado' | '3m' | '12m' | 'ano' | 'ano_passado' | 'tudo' | 'livre';
@@ -966,8 +967,14 @@ function Importar({ ultima }: { ultima: Importacao | null }) {
       {res && (
         <div className="mt-4 space-y-1 rounded-md border border-green-200 bg-green-50 p-3 text-body-sm text-green-900">
           <p>
-            ✅ Importado: {res.operacoes} operações em {res.dias} dias ({br(res.primeira)} a {br(res.ultima)}).
+            ✅ Importado até {br(res.ultima)}.{' '}
+            {res.novos > 0 ? `${res.novos} ${res.novos === 1 ? 'dia novo' : 'dias novos'}.` : 'Nenhum dia novo; o que veio foi atualizado.'}
           </p>
+          {res.dias > Math.max(res.novos, 1) && (
+            <p className="text-label opacity-80">
+              Os dias anteriores que vieram junto na planilha foram só atualizados, sem duplicar nada.
+            </p>
+          )}
           {res.avisos.length > 0 && (
             <details className="text-amber-900">
               <summary className="cursor-pointer">⚠️ {res.avisos.length} avisos para conferir na planilha</summary>
