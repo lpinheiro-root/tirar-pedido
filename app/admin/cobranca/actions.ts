@@ -5,7 +5,7 @@ import { requireCobranca } from '@/lib/auth';
 import { createServiceRoleClient } from '@/lib/supabase/server';
 import { buscarVencidos } from '@/lib/inadimplencia/dados';
 import { listaEmails, montarHtml, preencher, type TituloCobranca } from '@/lib/cobranca/modelo';
-import { enviarCobranca } from '@/lib/cobranca/servidor';
+import { buscarEmailsOrgm, enviarCobranca } from '@/lib/cobranca/servidor';
 
 /** Troca o e-mail de cobrança do cliente (vale no lugar do cadastro do ORGM). Vazio volta ao do ORGM. */
 export async function salvarEmailCliente(clienteCod: string, emails: string): Promise<{ erro?: string; emails?: string }> {
@@ -62,7 +62,8 @@ const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function enviarCobrancas(
   pedidos: PedidoEnvio[],
   assunto: string,
-  texto: string
+  texto: string,
+  copiaRepresentante = false
 ): Promise<{ erro?: string; resultados?: ResultadoEnvio[] }> {
   const { representante } = await requireCobranca();
   if (!pedidos.length) return { erro: 'Nenhum cliente marcado.' };
@@ -76,6 +77,17 @@ export async function enviarCobrancas(
     return { erro: 'Sem conexão com o ORGM agora. Tente de novo em instantes.' };
   }
   const porId = new Map(vencidos.map((t) => [t.finMovId, t]));
+  // representante do cliente (o do título mais antigo) e o e-mail dele no cadastro do ORGM
+  const repDe = new Map<string, string>();
+  for (const t of [...vencidos].sort((a, b) => a.vencimento.localeCompare(b.vencimento))) if (t.vendedorCod && !repDe.has(t.clienteCod)) repDe.set(t.clienteCod, t.vendedorCod);
+  let emailsRep = new Map<string, string>();
+  if (copiaRepresentante) {
+    try {
+      emailsRep = await buscarEmailsOrgm(pedidos.map((p) => repDe.get(p.clienteCod) ?? ''));
+    } catch {
+      return { erro: 'Sem conexão com o ORGM agora. Tente de novo em instantes.' };
+    }
+  }
   const db = createServiceRoleClient();
   const resultados: ResultadoEnvio[] = [];
 
@@ -97,12 +109,13 @@ export async function enviarCobrancas(
     }
 
     const assuntoCli = preencher(assunto, p.cliente);
+    const rep = copiaRepresentante ? listaEmails(emailsRep.get(repDe.get(p.clienteCod) ?? '') ?? '') : [];
     const total = Math.round(titulos.reduce((s, t) => s + t.saldo, 0) * 100) / 100;
     let ok = true;
     let erro: string | null = null;
     try {
       if (i > 0) await espera(2500); // o Microsoft 365 limita a ~30 e-mails por minuto
-      await enviarCobranca(para, assuntoCli, montarHtml(texto, p.cliente, titulos));
+      await enviarCobranca(para, assuntoCli, montarHtml(texto, p.cliente, titulos), rep);
     } catch (e) {
       ok = false;
       erro = e instanceof Error ? e.message : String(e);
@@ -110,7 +123,7 @@ export async function enviarCobrancas(
     await db.from('cobranca_envios').insert({
       cliente_cod: p.clienteCod,
       cliente: p.cliente,
-      emails: para.join('; '),
+      emails: para.join('; ') + (rep.length ? ` | cópia representante: ${rep.join('; ')}` : ''),
       titulos,
       qtd: titulos.length,
       total,
@@ -123,7 +136,9 @@ export async function enviarCobrancas(
       clienteCod: p.clienteCod,
       cliente: p.cliente,
       ok,
-      mensagem: ok ? `Enviado para ${para.join(', ')} (${titulos.length} título${titulos.length > 1 ? 's' : ''}).` : `Falhou: ${erro}`,
+      mensagem: ok
+        ? `Enviado para ${para.join(', ')} (${titulos.length} título${titulos.length > 1 ? 's' : ''})${copiaRepresentante ? (rep.length ? `, cópia para o representante ${rep.join(', ')}` : ', representante sem e-mail no ORGM') : ''}.`
+        : `Falhou: ${erro}`,
     });
   }
   revalidatePath('/admin/cobranca');

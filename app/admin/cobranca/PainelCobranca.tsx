@@ -17,6 +17,8 @@ export interface ClienteCobranca {
   cnpj: string;
   cidade: string;
   vendedor: string;
+  vendedorCod: string;
+  emailVendedor: string;
   emailOrgm: string;
   emailSistema: string | null;
   titulos: TituloLinha[];
@@ -82,7 +84,7 @@ export function PainelCobranca({ clientes, envios, modelo }: { clientes: Cliente
     const soDig = q.replace(/\D/g, '');
     return clientes
       .filter((c) => titulosDe(c).length > 0)
-      .filter((c) => !q || `${c.nome} ${c.fantasia} ${c.cod} ${c.cidade} ${c.vendedor}`.toLowerCase().includes(q) || (soDig.length >= 4 && c.cnpj.replace(/\D/g, '').includes(soDig)))
+      .filter((c) => !q || `${c.nome} ${c.fantasia} ${c.cod} ${c.cidade} ${c.vendedor} ${c.emailVendedor}`.toLowerCase().includes(q) || (soDig.length >= 4 && c.cnpj.replace(/\D/g, '').includes(soDig)))
       .filter((c) => !soComEmail || listaEmails(emailDe(c)).length > 0)
       .filter((c) => {
         if (!ocultarRecentes) return true;
@@ -234,6 +236,9 @@ export function PainelCobranca({ clientes, envios, modelo }: { clientes: Cliente
                           <span className="ml-2 text-label text-on-surface-variant">
                             {c.cod}
                             {c.cidade ? ` · ${c.cidade}` : ''} · {c.vendedor}
+                          </span>
+                          <span className="block pl-4 text-label text-on-surface-variant">
+                            Representante: {c.emailVendedor ? <span className="break-all text-primary">{c.emailVendedor}</span> : <span className="text-amber-700">sem e-mail no ORGM</span>}
                           </span>
                           {c.fantasia && c.fantasia !== c.nome && <span className="block pl-4 text-label text-on-surface-variant">{c.nome}</span>}
                         </button>
@@ -536,6 +541,7 @@ function JanelaEnvio({
   const [erro, setErro] = useState<string | null>(null);
   const [resultados, setResultados] = useState<ResultadoEnvio[] | null>(null);
   const [previa, setPrevia] = useState(0);
+  const [copiaRep, setCopiaRep] = useState(false);
 
   const validos = selecionados.filter((s) => s.titulos.length > 0);
   const semTitulo = selecionados.length - validos.length;
@@ -548,7 +554,8 @@ function JanelaEnvio({
       const r = await enviarCobrancas(
         validos.map((s) => ({ clienteCod: s.c.cod, cliente: nomeCli(s.c), emails: s.email, finMovIds: s.titulos.map((t) => t.finMovId) })),
         assunto,
-        texto
+        texto,
+        copiaRep
       );
       if (r.erro) setErro(r.erro);
       else setResultados(r.resultados ?? []);
@@ -584,6 +591,10 @@ function JanelaEnvio({
               <strong>{EMAIL_COBRANCA}</strong>; se o cliente responder, a resposta vai para {EMAIL_COBRANCA}. Use <code>{'{cliente}'}</code> para pôr o nome do cliente.
               {semTitulo > 0 && <span className="block text-amber-800">{semTitulo} cliente(s) marcados ficaram sem nenhum título e não vão receber.</span>}
             </p>
+            <label className="mt-3 inline-flex items-center gap-2 text-body-sm text-on-surface">
+              <input type="checkbox" className="h-4 w-4 accent-primary" checked={copiaRep} onChange={(e) => setCopiaRep(e.target.checked)} />
+              Mandar cópia também para o representante de cada cliente (e-mail do cadastro dele no ORGM)
+            </label>
             <label className="mt-3 block text-label text-on-surface-variant">
               Assunto
               <input value={assunto} onChange={(e) => setAssunto(e.target.value)} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-body-sm text-on-surface" />
@@ -606,6 +617,7 @@ function JanelaEnvio({
                   </select>
                   <span className="break-all">
                     para: {listaEmails(p.email).join(', ')} · cópia: {EMAIL_COBRANCA}
+                    {copiaRep && (p.c.emailVendedor ? `, ${p.c.emailVendedor} (representante)` : ' · representante sem e-mail')}
                   </span>
                 </div>
                 <p className="text-body-sm">

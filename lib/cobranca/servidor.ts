@@ -30,7 +30,7 @@ export function emailConfigurado() {
 let transporte: import('nodemailer').Transporter | null = null;
 
 /** Manda um e-mail de cobrança: para o cliente, com cópia e resposta para o e-mail da cobrança. */
-export async function enviarCobranca(para: string[], assunto: string, html: string) {
+export async function enviarCobranca(para: string[], assunto: string, html: string, copias: string[] = []) {
   if (!emailConfigurado()) throw new Error('Envio de e-mail não configurado no servidor (SMTP).');
   const { default: nodemailer } = await import('nodemailer');
   transporte ??= nodemailer.createTransport({
@@ -42,7 +42,7 @@ export async function enviarCobranca(para: string[], assunto: string, html: stri
   await transporte.sendMail({
     from: `Natuhair Cobrança <${process.env.SMTP_USER}>`,
     to: para.join(', '),
-    cc: EMAIL_COBRANCA,
+    cc: [EMAIL_COBRANCA, ...copias.filter((e) => e !== EMAIL_COBRANCA && !para.includes(e))].join(', '),
     replyTo: EMAIL_COBRANCA,
     subject: assunto,
     html,

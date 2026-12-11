@@ -23,7 +23,7 @@ export default async function CobrancaPage() {
     for (const t of titulos) {
       const c =
         porCliente.get(t.clienteCod) ??
-        ({ cod: t.clienteCod, nome: t.cliente, fantasia: t.clienteFantasia, cnpj: t.cnpj, cidade: t.cidade, vendedor: t.vendedor, emailOrgm: '', emailSistema: null, titulos: [] } as ClienteCobranca);
+        ({ cod: t.clienteCod, nome: t.cliente, fantasia: t.clienteFantasia, cnpj: t.cnpj, cidade: t.cidade, vendedor: t.vendedor, vendedorCod: t.vendedorCod, emailVendedor: '', emailOrgm: '', emailSistema: null, titulos: [] } as ClienteCobranca);
       c.titulos.push({
         finMovId: t.finMovId,
         empresa: t.empresa,
@@ -37,9 +37,13 @@ export default async function CobrancaPage() {
       porCliente.set(t.clienteCod, c);
     }
     clientes = Array.from(porCliente.values());
-    const emails = await buscarEmailsOrgm(clientes.map((c) => c.cod));
+    const [emails, emailsRep] = await Promise.all([
+      buscarEmailsOrgm(clientes.map((c) => c.cod)),
+      buscarEmailsOrgm(clientes.map((c) => c.vendedorCod)),
+    ]);
     for (const c of clientes) {
       c.emailOrgm = emails.get(c.cod) ?? '';
+      c.emailVendedor = emailsRep.get(c.vendedorCod) ?? '';
       c.titulos.sort((a, b) => a.vencimento.localeCompare(b.vencimento));
     }
   } catch (e) {
